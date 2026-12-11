@@ -16,7 +16,7 @@ describe('budget rules with mocked persistence', () => {
   it('admits reservations only within the monthly cap', async () => {
     const stub = ledger();
     const results = await Promise.all(
-      Array.from({ length: 110 }, () =>
+      Array.from({ length: Math.floor(MONTHLY_CAP / RESERVATION) + 1 }, () =>
         stub.reserve(correlation(), PRICE.version),
       ),
     );
@@ -39,13 +39,13 @@ describe('budget rules with mocked persistence', () => {
         prompt_tokens: 100,
         completion_tokens: 20,
       }),
-    ).toBe(25_000);
+    ).toBe(16_000);
     expect(
       await stub.settle(reserved.id, {
         prompt_tokens: 500,
         completion_tokens: 40,
       }),
-    ).toBe(25_000);
+    ).toBe(16_000);
     expect(() =>
       stub.settle(reserved.id, { prompt_tokens: -1, completion_tokens: 0 }),
     ).toThrow();
@@ -68,7 +68,7 @@ describe('budget rules with mocked persistence', () => {
     expect(storage.getReservation(reservation.id)).toMatchObject({
       month: '2000-01',
       status: 'settled',
-      charged: 650,
+      charged: 400,
     });
     expect(storage.totalCharged('2000-02')).toBe(RESERVATION);
   });

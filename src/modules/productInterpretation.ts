@@ -79,8 +79,8 @@ export async function interpretProductMessage(
     stream: false as const,
     store: false,
     max_completion_tokens: PRICE.output,
-    reasoning_effort: 'low',
-  };
+    chat_template_kwargs: { enable_thinking: false },
+  } satisfies AiModels[typeof PRICE.model]['inputs'];
   if (new TextEncoder().encode(JSON.stringify(payload)).length > 32768)
     throw new Error('Context too large. Use the draft controls.');
   if (!(await ledger.admit(`admin-product:${ownerId}`, sessionId, runId)))

@@ -14,7 +14,7 @@ usage reporting and cancellation must be evaluated before enabling it.
 - AG-UI `@ag-ui/core@1.0.0` and `@ag-ui/encoder@1.0.0`; UTF-8 SSE over POST fetch.
 - A2UI wire version `v0.9.1`; catalog
   `https://luluspeedworks.com/catalog/scaffold/v1`, surface `storefront`.
-- Workers AI model `@cf/zai-org/glm-5.3-flash`; non-streaming OpenAI-style
+- Workers AI model `@cf/google/gemma-4-26b-a4b-it`; non-streaming OpenAI-style
   `choices[].message`/`usage` response. Provider output stays server-side until
   fully validated. SSE streams lifecycle/progress, never provider JSON or reasoning.
 - `lulu.a2ui`, `lulu.progress`, and `lulu.fallback` are **application
@@ -258,7 +258,7 @@ Live model evaluation and deployment remain separate gates.
 
 ## Inference and durable budget
 
-At most three invocations, sequential tools, low reasoning effort, 2,048 completion tokens per call,
+At most three invocations, sequential tools, thinking disabled, 2,048 completion tokens per call,
 32-KiB assembled request, and a 30-second run deadline. History is truncated oldest
 first, then catalog results from the end, deterministically. Tool results are
 bounded to 4 KiB each. No provider retry, repair call, mutation tool, web browsing,
@@ -275,9 +275,9 @@ Each Durable Object applies that shared shopping schema to its private database;
 session and budget records remain isolated by object. The standard D1 migration
 path also creates these tables, but the agent does not store shopping state in D1.
 
-Version `glm-5.3-flash-2026-09-21` records 150 nanodollars/input token and 500
-nanodollars/output token. Admission reserves the documented 1,310,720-token context
-plus 2,048 output tokens: **197,632,000 nanodollars ($0.197632) per invocation**.
+Version `gemma-4-26b-a4b-it-2026-12-11` records 100 nanodollars/input token and 300
+nanodollars/output token. Admission reserves the documented 256,000-token context
+plus 2,048 output tokens: **26,214,400 nanodollars ($0.0262144) per invocation**.
 The monthly cap is 20,000,000,000 nanodollars. This intentionally conservative
 reservation avoids tokenizer assumptions and charges uncached input rates.
 
@@ -344,7 +344,7 @@ quality and latency. The production Worker dry run checks bundling separately.
 ## Primary references
 
 - [Agents request handler](https://developers.cloudflare.com/agents/runtime/agents-api/)
-- [Model parameters, context and prices](https://developers.cloudflare.com/workers-ai/models/glm-5.3-flash/)
+- [Model parameters, context and prices](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)
 - [AG-UI events and custom events](https://docs.ag-ui.com/concepts/events)
 - [SQLite Durable Object transactions](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
 - [Drizzle Durable Object support](https://orm.drizzle.team/docs/sqlite/connect-cloudflare-do)

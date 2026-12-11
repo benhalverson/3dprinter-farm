@@ -6,6 +6,12 @@ import {
   usageSchema,
 } from './pricing';
 import type { BudgetStorage } from './storage/contracts';
+import { z } from 'zod';
+
+// Outstanding reservations use the context window in effect at admission.
+const glmUsageSchema = usageSchema.extend({
+  prompt_tokens: z.number().int().min(0).max(1_310_720),
+});
 
 export type Correlation = {
   sessionId: string;
@@ -74,7 +80,10 @@ export class BudgetLedger {
     if (!record) throw new Error('unknown_reservation');
     let charged = record.charged;
     if (usage != null) {
-      const valid = usageSchema.parse(usage);
+      const schema = record.priceVersion === 'glm-5.3-flash-2026-09-21'
+        ? glmUsageSchema
+        : usageSchema;
+      const valid = schema.parse(usage);
       const cost =
         valid.prompt_tokens * record.inputRate +
         valid.completion_tokens * record.outputRate;

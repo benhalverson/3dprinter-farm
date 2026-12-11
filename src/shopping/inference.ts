@@ -5,7 +5,11 @@ import {
   type CatalogReader,
   toolInputSchema,
 } from './catalog';
-import { type CommerceTools, commerceDefinitions } from './commerce';
+import {
+  type CommerceTools,
+  commerceDefinitions,
+  type ToolDefinition,
+} from './commerce';
 import { compose } from './composition';
 import { bytes, MAX_BYTES, type RunInput, ShoppingFailure } from './contracts';
 import type { Correlation } from './ledger';
@@ -38,15 +42,8 @@ const providerSchema = z.object({
   // Invalid/missing usage must retain the reservation without trusting it.
   usage: z.unknown().optional(),
 });
-type Message = {
-  role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | null;
-  tool_call_id?: string;
-  tool_calls?: NonNullable<
-    z.infer<typeof providerSchema>['choices'][number]['message']['tool_calls']
-  >;
-};
-const tools = [
+type Message = AiModels[typeof PRICE.model]['inputs']['messages'][number];
+const tools: ToolDefinition[] = [
   {
     type: 'function',
     function: {
@@ -88,19 +85,12 @@ const tools = [
 ];
 export type InferenceRequest = {
   messages: Message[];
-  tools: {
-    type: string;
-    function: {
-      name: string;
-      description: string;
-      parameters: Record<string, unknown>;
-    };
-  }[];
+  tools: ToolDefinition[];
   stream: false;
   max_completion_tokens: number;
   parallel_tool_calls: false;
   store: false;
-  reasoning_effort: 'low';
+  chat_template_kwargs: { enable_thinking: false };
   tool_choice: 'auto' | 'none';
 };
 export type Inference = (
@@ -169,7 +159,7 @@ export function modelContext(
     max_completion_tokens: PRICE.output,
     parallel_tool_calls: false,
     store: false,
-    reasoning_effort: 'low',
+    chat_template_kwargs: { enable_thinking: false },
     tool_choice: 'auto',
   });
   while (bytes(JSON.stringify(make())) > MAX_BYTES && history.length)
