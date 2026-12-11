@@ -129,6 +129,28 @@ it('filters unavailable, other-material and other-provider filaments before retu
     ),
   ).toBe(true);
 });
+it.each([
+  { rows: [blue, blue, { profile: 'ABS' }], ok: true },
+  { rows: [blue, { ...blue, name: 'conflicting variant' }], ok: false },
+  { rows: [blue, { ...red, color: '  ' }], ok: false },
+])('normalizes only unambiguous in-scope filament rows', async ({
+  rows,
+  ok,
+}) => {
+  vi.mocked(drizzle).mockReturnValue(scriptedDatabase(product).db);
+  get.mockResolvedValue(JSON.stringify({ success: true, data: rows }));
+  const result = await call('selection_options', { productId: 1 });
+  if (ok)
+    expect(result.structuredContent.colors).toEqual([
+      {
+        filamentId: blue.publicId,
+        color: 'Blue',
+        name: 'Blue',
+        hex: blue.hexValue,
+      },
+    ]);
+  else expect(result.isError).toBe(true);
+});
 it('rejects invalid tool input and reports provider failure without returning colors', async () => {
   const data = scriptedDatabase(product);
   vi.mocked(drizzle).mockReturnValue(data.db);

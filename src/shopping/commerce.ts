@@ -197,10 +197,11 @@ export async function commerceTools(
   const checkout = caller.userId
     ? checkoutTools(db, env, caller.userId, input, active, publish)
     : undefined;
-  if (!input.cart) return checkout;
-  const { id: cartId, revision } = input.cart;
-  const initial = await authoritativeCart(db, cartId, caller);
-  if (initial.revision !== revision)
+  if (!input.cart && !input.selection) return checkout;
+  const cartId = input.cart?.id;
+  const revision = input.cart?.revision;
+  const initial = cartId ? await authoritativeCart(db, cartId, caller) : undefined;
+  if (initial?.revision !== revision)
     throw new HTTPException(409, {
       message: 'Cart changed; reload before retrying',
     });
@@ -210,7 +211,7 @@ export async function commerceTools(
   >();
   let mutated = false;
   return {
-    definitions: [...commerceDefinitions, ...(checkout?.definitions ?? [])],
+    definitions: [...commerceDefinitions.filter(tool => cartId || tool.function.name.startsWith('selection_')), ...(checkout?.definitions ?? [])],
     context: {
       ...initial,
       selection: input.selection ?? null,
@@ -228,8 +229,10 @@ export async function commerceTools(
       const query = querySchema.parse(raw);
       if (!active())
         throw new HTTPException(409, { message: 'Run superseded' });
-      const access = await requireCartAccess(db, cartId, caller);
-      if (access.revision !== revision && !mutated)
+      if (!cartId && (!('productId' in query.arguments) || query.arguments.productId !== input.selection?.productId))
+        throw new HTTPException(400, { message: 'Choose the focused product' });
+      const access = cartId ? await requireCartAccess(db, cartId, caller) : undefined;
+      if (access?.revision !== revision && !mutated)
         throw new HTTPException(409, {
           message: 'Cart changed; reload before retrying',
         });
@@ -255,7 +258,7 @@ export async function commerceTools(
           };
         if (
           !active() ||
-          (await requireCartAccess(db, cartId, caller)).revision !== revision
+          (cartId && (await requireCartAccess(db, cartId, caller)).revision !== revision)
         )
           throw new HTTPException(409, { message: 'Cart changed' });
         const result = {
@@ -271,6 +274,8 @@ export async function commerceTools(
         publish(result);
         return result;
       }
+      if (!access || !cartId || revision === undefined)
+        throw new HTTPException(400, { message: 'Cart required' });
       if (mutated)
         throw new HTTPException(409, {
           message: 'Only one cart mutation is allowed per run',

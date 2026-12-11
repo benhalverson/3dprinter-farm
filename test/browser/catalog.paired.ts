@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { drizzle } from 'drizzle-orm/d1';
 import { expect, it, vi } from 'vitest';
 import app from '../../src/app';
+import { catalogAppHtml } from '../../src/shopping/catalog-app';
 import { catalogReader } from '../../src/shopping/catalog';
 import { catalogServer, readCatalogTool } from '../../src/shopping/catalog-mcp';
 import { BudgetLedger } from '../../src/shopping/budget';
@@ -45,8 +46,8 @@ const colors = [
   {
     ...blue,
     publicId: crypto.randomUUID(),
-    name: 'Ruby',
-    color: 'Red',
+    name: 'Navy',
+    color: 'Blue',
     hexValue: '#ff0000',
   },
 ];
@@ -60,12 +61,72 @@ const types: Record<string, string> = {
   '.html': 'text/html',
 };
 
+it('clears a failed resource result on first load and after success, then restores choices', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent('<iframe sandbox="allow-scripts"></iframe>');
+    await page.locator('iframe').evaluate((frame, html) => {
+      frame.srcdoc = html;
+    }, catalogAppHtml);
+    const resource = page.frameLocator('iframe');
+    const select = resource.getByRole('combobox');
+    await select.waitFor();
+    async function deliver(params: object) {
+      await page
+        .locator('iframe')
+        .evaluate(
+          (frame, params) =>
+            frame.contentWindow!.postMessage(
+              {
+                jsonrpc: '2.0',
+                method: 'ui/notifications/tool-result',
+                params,
+              },
+              '*',
+            ),
+          params,
+        );
+    }
+    const success = {
+      structuredContent: {
+        productId: 101,
+        material: 'PLA',
+        colors: [{ filamentId: blue.publicId, color: 'Blue', name: 'Ocean' }],
+      },
+    };
+    for (const failure of [{ isError: true, content: [] }, { content: [] }]) {
+      await deliver(failure);
+      await expect.poll(() => select.isDisabled()).toBe(true);
+      expect(await select.locator('option').count()).toBe(1);
+      expect(await resource.getByRole('status').textContent()).toContain(
+        'could not be loaded',
+      );
+      await deliver(success);
+      await expect.poll(() => select.isEnabled()).toBe(true);
+      await select.selectOption(blue.publicId);
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+});
+
 it.each([
   { width: 1440, height: 1000 },
   { width: 390, height: 844 },
+  { width: 1440, height: 1000, populated: true },
+  { width: 390, height: 844, populated: true },
 ])('selects blue in the guest MCP App at $width px without inference or a bag write', async viewport => {
   const env = mockEnv();
-  const database = scriptedDatabase([], [part], part);
+  const database = scriptedDatabase(
+    ...(viewport.populated ? [[{ revision: 4, userId: null }]] : []),
+    [],
+    [part],
+    part,
+  );
   vi.mocked(drizzle).mockReturnValue(database.db);
   const provider = vi.mocked(fetch).mockResolvedValueOnce(
     Response.json({
@@ -145,7 +206,27 @@ it.each([
     get: () => ({ fetch: (request: Request) => handler.onRequest(request) }),
   } as unknown as typeof env.SHOPPING_AGENT;
   env.AGENT_NETWORK_SECRET = 'local-catalog-browser-test-network-key';
+  const saved = {
+    cartId: crypto.randomUUID(),
+    guestToken: crypto.randomUUID(),
+    revision: crypto.randomUUID(),
+    pending: false,
+    ownerId: null,
+  };
+  const bagPath = '/cart/' + saved.cartId;
+  const line = {
+    id: 12,
+    productId: 'TRAY',
+    filamentId: blue.publicId,
+    color: 'Blue',
+    quantity: 2,
+    filamentType: 'PLA',
+    name: 'Saved tray',
+    price: 12.5,
+  };
+  const bagLabel = viewport.populated ? 'Bag (2)' : 'Bag (0)';
   const calls: string[] = [];
+  const cartWrites: string[] = [];
   const methods: string[] = [];
   const proxy = await createHttpsProxy([shop, api], async request => {
     const url = new URL(request.url);
@@ -163,13 +244,46 @@ it.each([
       });
     }
     calls.push(url.pathname);
+    if (
+      viewport.populated &&
+      url.pathname.endsWith('/runs') &&
+      request.method === 'POST'
+    ) {
+      expect((await request.clone().json()).cart).toEqual({
+        id: saved.cartId,
+        revision: 4,
+      });
+      expect(request.headers.get('X-Cart-Token')).toBe(saved.guestToken);
+    }
     if (url.pathname === '/mcp' && request.method === 'POST')
       methods.push((await request.clone().json()).method);
     if (url.pathname === '/mcp' || url.pathname.startsWith('/agent/')) {
       request.headers.set('cf-connecting-ip', '127.0.0.1');
       return app.fetch(request, env);
     }
+    if (
+      url.pathname.startsWith('/cart/') &&
+      !['GET', 'OPTIONS'].includes(request.method)
+    )
+      cartWrites.push(url.pathname);
     const fixtures: Record<string, unknown> = {
+      [bagPath]: { items: [line], total: 25 },
+      [bagPath + '/agent-state']: {
+        cartId: saved.cartId,
+        revision: 4,
+        items: [
+          {
+            id: 12,
+            productId: 101,
+            filamentId: blue.publicId,
+            color: 'Blue',
+            quantity: 2,
+            material: 'PLA',
+            name: 'Saved tray',
+            unitPrice: 12.5,
+          },
+        ],
+      },
       '/api/auth/get-session': null,
       '/categories': [],
       '/products': {
@@ -191,6 +305,7 @@ it.each([
       headers: {
         'access-control-allow-origin': shop,
         'access-control-allow-credentials': 'true',
+        'access-control-allow-headers': 'X-Cart-Token,Content-Type',
       },
     });
   });
@@ -208,19 +323,35 @@ it.each([
     page.on('console', message => {
       if (message.type() === 'error') console.error(message.text());
     });
+    const key = 'lulu-cart-v2:' + api;
+    if (viewport.populated)
+      await page.addInitScript(
+        ({ key, saved }) => localStorage.setItem(key, JSON.stringify(saved)),
+        { key, saved },
+      );
     await page.goto(shop);
     const send = page.getByRole('button', { name: 'Send shopping request' });
     await page
       .getByRole('textbox', { name: 'YOUR SHOPPING REQUEST' })
       .fill('Find the Pit tray');
     await send.click();
-    await page.getByRole('link', { name: 'Pit tray', exact: true }).waitFor();
+    await page
+      .getByRole('link', { name: 'Pit tray', exact: true })
+      .waitFor()
+      .catch(async e => {
+        throw Error(
+          (await page.locator('main').innerText()) +
+            ' ' +
+            JSON.stringify(calls),
+          { cause: e },
+        );
+      });
     const picker = page
       .frameLocator('iframe[title="Available colors for Pit tray"]')
       .frameLocator('iframe[title="Color picker"]')
       .getByLabel('Available colors');
     await picker
-      .locator('option', { hasText: 'Blue' })
+      .locator('option', { hasText: 'Ocean' })
       .waitFor({ state: 'attached' })
       .catch(async error => {
         throw new Error(
@@ -230,21 +361,24 @@ it.each([
       });
     expect(await picker.locator('option').allTextContents()).toEqual([
       'Choose a color',
-      'Blue',
-      'Red',
+      'Blue — Ocean',
+      'Blue — Navy',
     ]);
-    expect(
-      await page.getByRole('button', { name: 'Bag (0)' }).isVisible(),
-    ).toBe(true);
+    expect(await page.getByRole('button', { name: bagLabel }).isVisible()).toBe(
+      true,
+    );
     expect(infer).toHaveBeenCalledTimes(2);
-    await picker.selectOption({ label: 'Blue' });
+    await picker.focus();
+    await picker.press('End');
+    await expect.poll(() => picker.inputValue()).toBe(colors[1].publicId);
+    await picker.press('ArrowUp');
     expect(await picker.inputValue()).toBe(blue.publicId);
     await page.getByRole('link', { name: 'Pit tray', exact: true }).click();
     const selected = page.getByLabel('Color', { exact: true });
     await expect.poll(() => selected.inputValue()).toBe(blue.publicId);
-    expect(
-      await page.getByRole('button', { name: 'Bag (0)' }).isVisible(),
-    ).toBe(true);
+    expect(await page.getByRole('button', { name: bagLabel }).isVisible()).toBe(
+      true,
+    );
     expect(infer).toHaveBeenCalledTimes(2);
     expect(methods).toEqual(
       expect.arrayContaining([
@@ -254,7 +388,19 @@ it.each([
         'resources/read',
       ]),
     );
-    expect(calls.some(path => path.startsWith('/cart/'))).toBe(false);
+    expect(cartWrites).toEqual([]);
+    if (viewport.populated) {
+      expect(calls).toContain(bagPath + '/agent-state');
+      expect(
+        await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key),
+      ).toEqual(saved);
+      await page.getByRole('button', { name: bagLabel }).click();
+      expect(
+        await page
+          .getByRole('button', { name: 'Increase Saved tray quantity' })
+          .isVisible(),
+      ).toBe(true);
+    } else expect(calls.some(path => path.startsWith('/cart/'))).toBe(false);
     expect(provider).toHaveBeenCalled();
     expect(proxy.failures).toEqual([]);
   } finally {

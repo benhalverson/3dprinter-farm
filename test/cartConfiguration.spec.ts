@@ -31,7 +31,7 @@ beforeEach(() => {
   cache
     .mockReset()
     .mockResolvedValue(JSON.stringify({ success: true, data: [filament] }));
-  vi.mocked(fetch).mockReset();
+  vi.mocked(fetch).mockReset().mockImplementation(async () => Response.json({ success: true, data: [filament] }));
 });
 
 describe('server-owned cart configuration', () => {
@@ -39,7 +39,8 @@ describe('server-owned cart configuration', () => {
     await expect(
       validateCartConfiguration(db, bindings, input),
     ).resolves.toBeUndefined();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(cache).not.toHaveBeenCalled();
   });
   test.each([
     { rows: [] },
@@ -58,8 +59,8 @@ describe('server-owned cart configuration', () => {
     { profile: 'PETG' },
     { hexValue: '#ffffff' },
   ])('rejects invalid selections: %j', async change => {
-    cache.mockResolvedValueOnce(
-      JSON.stringify({ success: true, data: [{ ...filament, ...change }] }),
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ success: true, data: [{ ...filament, ...change }] }),
     );
     await expect(
       validateCartConfiguration(db, bindings, input),
@@ -85,14 +86,12 @@ describe('server-owned cart configuration', () => {
       validateCartConfiguration(db, bindings, input),
     ).rejects.toMatchObject({ status: 503 });
   });
-  test('reports cache outages as unavailable verification', async () => {
+  test('can verify a cart write during a cache outage', async () => {
     cache.mockRejectedValueOnce(new Error('KV unavailable'));
-    await expect(
-      validateCartConfiguration(db, bindings, input),
-    ).rejects.toMatchObject({ status: 503 });
+    await expect(validateCartConfiguration(db, bindings, input)).resolves.toBeUndefined();
   });
-  test('does not accept malformed cache data', async () => {
-    cache.mockResolvedValueOnce('{}');
+  test('does not accept malformed provider data', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}));
     await expect(
       validateCartConfiguration(db, bindings, input),
     ).rejects.toMatchObject({ status: 503 });

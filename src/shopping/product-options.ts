@@ -30,6 +30,7 @@ export async function productOptions(
       colors: colors.map(color => ({
         filamentId: color.publicId,
         color: color.color,
+        name: color.name ?? color.color,
         hex: color.hexValue,
       })),
     },

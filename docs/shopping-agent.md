@@ -165,6 +165,10 @@ Fallback reasons are the exported `fallbackSchema` in `src/shopping/contracts.ts
 
 Pit Bench uses the public stateless `POST /mcp` endpoint. It supports catalog list, search, detail and `selection_options {productId}`. The color tool advertises `ui://lulu/catalog/colors.html` through its MCP Apps metadata. The model run calls the same registered catalog tools in process under the existing visit and inference budget. Color selection in the hosted view needs neither inference nor cart access.
 
+Browse availability expires after five minutes. Cart additions recheck the chosen filament directly with the provider. A failed provider lookup leaves the cart untouched. The picker identifies a variant by filament ID and displays its color and variant name.
+
+The standalone API checkout includes the self-contained picker bundle. To rebuild after editing the picker or updating its pinned A2UI dependencies, run `node tools/build-color-picker.mjs ../3dprinter-web-api` from the storefront checkout and commit the regenerated module with the backend change.
+
 For paired browser acceptance, build the companion storefront with `pnpm build`, then run `pnpm test:pit-bench` here. Set `LULU_DIST` if the built assets are outside `../luluspeedworks/dist`. The test runs both viewport sizes against the API routes through a loopback HTTPS proxy with controlled storage, model and filament responses.
 
 The model's catalog tools are `catalog_list {}`, `catalog_search {query}` (1–128 characters),

@@ -123,7 +123,7 @@ async function currentInputs(
         color: line.color,
         filamentType: line.filamentType,
         filamentId: line.filamentId,
-      });
+      }, "browse");
     lines.push({
       cartItemId: line.id,
       productId: product.id,
