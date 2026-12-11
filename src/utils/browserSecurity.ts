@@ -21,6 +21,11 @@ export const browserCors = cors({
   allowHeaders: ['Content-Type', 'Authorization', 'X-Cart-Token', 'X-Expected-Account-Id'],
 });
 
+export const catalogCors = cors({
+  origin: [...BROWSER_ORIGINS], allowMethods: ['POST', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'MCP-Protocol-Version'],
+});
+
 /** Prevents shared or browser caches from retaining identity and cart responses, including errors. */
 export const privateResponseCache: MiddlewareHandler = async (c, next) => {
   await next();

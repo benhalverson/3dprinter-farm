@@ -59,6 +59,9 @@ importers:
       '@hono/zod-validator':
         specifier: ^0.2.2
         version: 0.2.2(hono@4.13.13)(zod@3.25.76)
+      '@modelcontextprotocol/sdk':
+        specifier: 1.30.0
+        version: 1.30.0(@cfworker/json-schema@4.1.1)(zod@3.25.76)
       '@scalar/hono-api-reference':
         specifier: ^0.9.1
         version: 0.9.48(hono@4.13.13)

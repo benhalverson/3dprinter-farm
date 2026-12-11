@@ -978,6 +978,7 @@ const supplements: Record<string, Partial<Operation>> = {
 };
 
 const publicOperations = new Set([
+  'post /mcp',
   'get /live',
   'get /ready',
   'get /health',
