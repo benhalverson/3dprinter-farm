@@ -67,22 +67,20 @@ it.each([
   const env = mockEnv();
   const database = scriptedDatabase([], [part], part);
   vi.mocked(drizzle).mockReturnValue(database.db);
-  const provider = vi
-    .mocked(fetch)
-    .mockResolvedValueOnce(
-      Response.json({
-        success: true,
-        data: [
-          ...colors,
-          {
-            ...blue,
-            publicId: crypto.randomUUID(),
-            color: 'Green',
-            available: false,
-          },
-        ],
-      }),
-    );
+  const provider = vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({
+      success: true,
+      data: [
+        ...colors,
+        {
+          ...blue,
+          publicId: crypto.randomUUID(),
+          color: 'Green',
+          available: false,
+        },
+      ],
+    }),
+  );
   env.COLOR_CACHE = { get: async () => null } as unknown as KVNamespace;
   const budget = new BudgetLedger(new MemoryBudgetStorage());
   const infer = vi.fn(async request => {
@@ -115,7 +113,19 @@ it.each([
     expect(JSON.parse(tool.content)).toMatchObject([
       { id: part.id, name: part.name },
     ]);
-    return completion(JSON.stringify(bindingPlan(part.id)));
+    const plan = bindingPlan(part.id);
+    // The host also supports a valid single-entry rail without a focused card.
+    const components =
+      viewport.width === 390
+        ? plan.components
+            .filter(node => node.component !== 'DetailImage')
+            .map(node =>
+              node.component === 'ProductFocus'
+                ? { ...node, product: null, images: [] }
+                : node,
+            )
+        : plan.components;
+    return completion(JSON.stringify({ ...plan, components }));
   });
   const handler = new SessionHandler(new MemorySessionStorage(), {
     enabled: () => true,
@@ -204,7 +214,7 @@ it.each([
       .getByRole('textbox', { name: 'YOUR SHOPPING REQUEST' })
       .fill('Find the Pit tray');
     await send.click();
-    await page.getByRole('heading', { level: 1, name: 'Pit tray' }).waitFor();
+    await page.getByRole('link', { name: 'Pit tray', exact: true }).waitFor();
     const picker = page
       .frameLocator('iframe[title="Available colors for Pit tray"]')
       .frameLocator('iframe[title="Color picker"]')
@@ -229,7 +239,7 @@ it.each([
     expect(infer).toHaveBeenCalledTimes(2);
     await picker.selectOption({ label: 'Blue' });
     expect(await picker.inputValue()).toBe(blue.publicId);
-    await page.getByRole('link', { name: 'Choose this product' }).click();
+    await page.getByRole('link', { name: 'Pit tray', exact: true }).click();
     const selected = page.getByLabel('Color', { exact: true });
     await expect.poll(() => selected.inputValue()).toBe(blue.publicId);
     expect(
