@@ -53,7 +53,7 @@ describe('ledger scheduling with controlled runtime dependencies', () => {
   it('serializes concurrent admission and preserves the hard ceiling with missing usage', async () => {
     const { coordinator, storage } = fixture();
     const results = await Promise.all(
-      Array.from({ length: 110 }, () =>
+      Array.from({ length: Math.floor(MONTHLY_CAP / RESERVATION) + 1 }, () =>
         coordinator.reserve(call(), PRICE.version),
       ),
     );

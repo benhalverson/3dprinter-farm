@@ -7,6 +7,8 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { migrate } from 'drizzle-orm/durable-sqlite/migrator';
 import { catalogReader } from './catalog';
+import { catalogServer, readCatalogTool } from './catalog-mcp';
+import { productOptions } from './product-options';
 import { PRICE } from './pricing';
 import { SessionHandler } from './session';
 import type { Run, Visit } from './storage/contracts';
@@ -59,7 +61,17 @@ export class ShoppingAgent extends Agent<ShoppingEnv> {
           env.SHOPPING_LEDGER?.get(
             env.SHOPPING_LEDGER.idFromName('deployment-account'),
           ),
-        read: query => catalogReader(env.DB)(query),
+        read: query =>
+          readCatalogTool(
+            catalogServer(catalogReader(env.DB), id =>
+              productOptions(
+                d1(env.DB, { schema }),
+                env as unknown as Bindings,
+                id,
+              ),
+            ),
+            query,
+          ),
         commerce: (request, input, sessionId, active, publish) =>
           commerceTools(
             d1(env.DB, { schema }),

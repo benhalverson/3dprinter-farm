@@ -397,7 +397,7 @@ test('budgeted inference prepares trusted review with measured schema/cost evide
     updateDataModel: { path: '/agentCatalog', value: { products: {} } },
   });
   expect(accounting.reserve).toHaveBeenCalledTimes(2);
-  expect(cost).toBe(13000);
+  expect(cost).toBe(8000);
   expect(JSON.stringify(infer.mock.calls)).not.toMatch(
     /Main Street|owner@example|print-file|Lovelace/,
   );

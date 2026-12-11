@@ -56,7 +56,7 @@ const printer = factory
     const providerQuery = c.req.query('provider');
 
     // Build cache key from query parameters
-    const cacheKey = `v2:colors:${profileQuery || 'all'}:${availableQuery || 'all'}:${providerQuery || 'all'}`;
+    const cacheKey = `v3:colors:${profileQuery || 'all'}:${availableQuery || 'all'}:${providerQuery || 'all'}`;
 
     // Check cache first
     const cachedResponse = await c.env.COLOR_CACHE.get(cacheKey);
@@ -154,9 +154,9 @@ const printer = factory
         lastUpdated: result.lastUpdated || new Date().toISOString(),
       };
 
-      // Cache the response for 7 days
+      // Bound browse staleness; cart writes recheck the provider.
       await c.env.COLOR_CACHE.put(cacheKey, JSON.stringify(responseData), {
-        expirationTtl: 604800, // 7 days
+        expirationTtl: 300,
       });
 
       return c.json(responseData);

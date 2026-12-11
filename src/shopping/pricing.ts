@@ -1,14 +1,14 @@
 import { z } from 'zod';
 
-// https://developers.cloudflare.com/workers-ai/models/glm-5.3-flash/ (2026-09-21).
+// https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/ (2026-12-11).
 // Integer nanodollars per token; never discount cached input at admission.
 export const PRICE = {
-  version: 'glm-5.3-flash-2026-09-21',
-  model: '@cf/zai-org/glm-5.3-flash',
-  context: 1_310_720,
+  version: 'gemma-4-26b-a4b-it-2026-12-11',
+  model: '@cf/google/gemma-4-26b-a4b-it',
+  context: 256_000,
   output: 2048,
-  inputRate: 150,
-  outputRate: 500,
+  inputRate: 100,
+  outputRate: 300,
 } as const;
 export const MONTHLY_CAP = 20_000_000_000;
 export const RESERVATION =

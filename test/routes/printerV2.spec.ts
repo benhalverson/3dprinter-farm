@@ -485,6 +485,10 @@ describe('Printer V2 Routes', () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ ...upstream, data: [upstream.data[0]], count: 1 });
       expect(fetchMock).toHaveBeenCalledTimes(cached ? 0 : 1);
+      expect(env.COLOR_CACHE.get).toHaveBeenCalledWith('v3:colors:all:all:all');
+      if (!cached) expect(env.COLOR_CACHE.put).toHaveBeenCalledWith(
+        'v3:colors:all:all:all', expect.any(String), { expirationTtl: 300 },
+      );
     });
   });
 });

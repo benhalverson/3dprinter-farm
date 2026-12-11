@@ -92,6 +92,7 @@ beforeEach(async () => {
     cart: { id: cartId, revision: 0 },
     selection: { productId: 1, quantity: 1 },
   };
+  vi.mocked(fetch).mockImplementation(async () => Response.json({success:true,data:[color]}));
   vi.mocked(env.COLOR_CACHE.get)
     .mockReset()
     .mockResolvedValue(JSON.stringify({ success: true, data: [color] }));
@@ -99,6 +100,15 @@ beforeEach(async () => {
 afterEach(() => client.close());
 const build = (active = () => true, publish = vi.fn()) =>
   commerceTools(db, env, caller, input, sessionId, active, publish);
+test('guest product context permits a validated selection before cart creation', async () => {
+  const publish = vi.fn();
+  const tools = (await commerceTools(db,env,{}, {...input,cart:undefined},sessionId,()=>true,publish))!;
+  expect(tools.definitions?.map(tool=>tool.function.name)).toEqual(['selection_options','selection_set']);
+  await tools.execute(options);
+  await tools.execute({name:'selection_set',arguments:{productId:1,filamentId,quantity:1}});
+  expect(publish).toHaveBeenCalledWith(expect.objectContaining({status:'selected'}));
+  await expect(tools.execute(add)).rejects.toThrow();
+});
 test('validated selection and one incremental add return authoritative state and durable HTTP recovery', async () => {
   const publish = vi.fn();
   const tools = (await build(() => true, publish))!;
@@ -195,9 +205,7 @@ test('hostile identity, material, price and quantity input fails schema validati
     await expect(
       tools.execute({ name: 'cart_add', arguments: arguments_ }),
     ).rejects.toBeTruthy();
-  vi.mocked(env.COLOR_CACHE.get).mockResolvedValue(
-    JSON.stringify({ success: true, data: [{ ...color, available: false }] }),
-  );
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({success:true,data:[{...color,available:false}]}));
   await expect(tools.execute(add)).rejects.toMatchObject({ status: 400 });
   expect((await authoritativeCart(db, cartId, caller)).items).toEqual([]);
   await expect(

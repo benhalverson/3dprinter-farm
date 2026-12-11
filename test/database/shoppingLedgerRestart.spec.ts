@@ -108,7 +108,7 @@ test('ledger recovery retains accounting, outbox retries and replay across mocke
           case 'runAlarm':
             return coordinator.alarm();
           case 'historical':
-            storage.updateReservation(first as string, { month: '2020-01' });
+            storage.updateReservation(first as string, { month: '2020-01', priceVersion:'glm-5.3-flash-2026-09-21', inputRate:150, outputRate:500 });
             return;
           case 'due':
             for (const alert of storage.alerts.values()) alert.nextAttempt = 0;

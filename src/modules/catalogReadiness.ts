@@ -69,8 +69,8 @@ async function loadAvailableFilamentIds(env: {
   if (!cache?.get) return undefined;
 
   const cached =
-    (await cache.get('v2:colors:all:true:all')) ??
-    (await cache.get('v2:colors:all:all:all'));
+    (await cache.get('v3:colors:all:true:all')) ??
+    (await cache.get('v3:colors:all:all:all'));
   if (!cached) return undefined;
 
   try {

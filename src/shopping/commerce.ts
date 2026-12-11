@@ -16,7 +16,7 @@ import {
   requireCartAccess,
   type CartCaller,
 } from '../modules/cartOwnership';
-import { BASE_URL_V2 } from '../constants';
+import { productOptions } from './product-options';
 import { digest, type RunInput } from './contracts';
 
 type Database = WorkerEnv['Variables']['db'];
@@ -70,14 +70,6 @@ const querySchema = z.discriminatedUnion('name', [
     })
     .strict(),
 ]);
-const colorSchema = z.object({
-  publicId: z.string().uuid(),
-  profile: z.string(),
-  color: z.string(),
-  hexValue: z.string(),
-  provider: z.string(),
-  available: z.boolean(),
-});
 const cartStateSchema = z.object({
   cartId: z.string().uuid(),
   revision: z.number().int().nonnegative(),
@@ -205,23 +197,21 @@ export async function commerceTools(
   const checkout = caller.userId
     ? checkoutTools(db, env, caller.userId, input, active, publish)
     : undefined;
-  if (!input.cart) return checkout;
-  const { id: cartId, revision } = input.cart;
-  const initial = await authoritativeCart(db, cartId, caller);
-  if (initial.revision !== revision)
+  if (!input.cart && !input.selection) return checkout;
+  const cartId = input.cart?.id;
+  const revision = input.cart?.revision;
+  const initial = cartId ? await authoritativeCart(db, cartId, caller) : undefined;
+  if (initial?.revision !== revision)
     throw new HTTPException(409, {
       message: 'Cart changed; reload before retrying',
     });
   const options = new Map<
     number,
-    {
-      product: typeof productsTable.$inferSelect;
-      colors: z.infer<typeof colorSchema>[];
-    }
+    NonNullable<Awaited<ReturnType<typeof productOptions>>>
   >();
   let mutated = false;
   return {
-    definitions: [...commerceDefinitions, ...(checkout?.definitions ?? [])],
+    definitions: [...commerceDefinitions.filter(tool => cartId || tool.function.name.startsWith('selection_')), ...(checkout?.definitions ?? [])],
     context: {
       ...initial,
       selection: input.selection ?? null,
@@ -239,53 +229,22 @@ export async function commerceTools(
       const query = querySchema.parse(raw);
       if (!active())
         throw new HTTPException(409, { message: 'Run superseded' });
-      const access = await requireCartAccess(db, cartId, caller);
-      if (access.revision !== revision && !mutated)
+      if (!cartId && (!('productId' in query.arguments) || query.arguments.productId !== input.selection?.productId))
+        throw new HTTPException(400, { message: 'Choose the focused product' });
+      const access = cartId ? await requireCartAccess(db, cartId, caller) : undefined;
+      if (access?.revision !== revision && !mutated)
         throw new HTTPException(409, {
           message: 'Cart changed; reload before retrying',
         });
       if (query.name === 'selection_options') {
-        const product = await db
-          .select()
-          .from(productsTable)
-          .where(eq(productsTable.id, query.arguments.productId))
-          .get();
-        if (!product?.skuNumber || !product.filamentType)
+        const result = await productOptions(db, env, query.arguments.productId);
+        if (!result)
           return {
             status: 'clarify',
             reason: 'Product has no available fixed material',
           };
-        const cached = await env.COLOR_CACHE.get(
-          `v2:colors:${product.filamentType}:true:all`,
-        );
-        const response = cached
-          ? JSON.parse(cached)
-          : await (
-              await fetch(`${BASE_URL_V2}filaments`, {
-                headers: { Authorization: `Bearer ${env.SLANT_API_V2}` },
-                signal: AbortSignal.timeout(10000),
-              })
-            ).json();
-        const colors = z
-          .object({ success: z.literal(true), data: z.array(colorSchema) })
-          .parse(response)
-          .data.filter(
-            color =>
-              color.available &&
-              color.profile === product.filamentType &&
-              color.provider.toLowerCase() === 'slant 3d',
-          );
-        options.set(product.id, { product, colors });
-        return {
-          productId: product.id,
-          name: product.name,
-          material: product.filamentType,
-          colors: colors.map(color => ({
-            filamentId: color.publicId,
-            color: color.color,
-            hex: color.hexValue,
-          })),
-        };
+        options.set(result.product.id, result);
+        return result.view;
       }
       if (query.name === 'selection_set') {
         const chosen = options.get(query.arguments.productId);
@@ -299,7 +258,7 @@ export async function commerceTools(
           };
         if (
           !active() ||
-          (await requireCartAccess(db, cartId, caller)).revision !== revision
+          (cartId && (await requireCartAccess(db, cartId, caller)).revision !== revision)
         )
           throw new HTTPException(409, { message: 'Cart changed' });
         const result = {
@@ -315,6 +274,8 @@ export async function commerceTools(
         publish(result);
         return result;
       }
+      if (!access || !cartId || revision === undefined)
+        throw new HTTPException(400, { message: 'Cart required' });
       if (mutated)
         throw new HTTPException(409, {
           message: 'Only one cart mutation is allowed per run',

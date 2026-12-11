@@ -133,7 +133,7 @@ describe('bounded read-only inference', () => {
       max_completion_tokens: 2048,
       parallel_tool_calls: false,
       store: false,
-      reasoning_effort: 'low',
+      chat_template_kwargs: { enable_thinking: false },
     });
     expect(
       vi.mocked(deps.accounting.reserve).mock.invocationCallOrder[0],

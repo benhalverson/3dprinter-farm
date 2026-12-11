@@ -4,6 +4,7 @@ import { completeReference, referenceDocumentation } from './docs/reference';
 import factory from './factory';
 import {
   browserCors,
+  catalogCors,
   browserOriginGuard,
   privateResponseCache,
 } from './utils/browserSecurity';
@@ -20,6 +21,7 @@ import product from './routes/product';
 import productDrafts from './routes/productDrafts';
 import productV2 from './routes/productV2';
 import shoppingAgent from './routes/shoppingAgent';
+import catalogMcp from './routes/catalogMcp';
 import shoppingCart from './routes/shoppingCart';
 import inPersonSales from './routes/inPersonSales';
 import squareCatalog from './routes/squareCatalog';
@@ -54,6 +56,7 @@ const app = factory
   .use(requestLogger)
   .use(privateResponseCache)
   .use(browserOriginGuard)
+  .use('/mcp', catalogCors)
   .use(browserCors)
   .get('/live', c => c.json({ status: 'ok' }))
   .get('/ready', c => {
@@ -75,6 +78,7 @@ const app = factory
   .route('/api/auth', authApi)
   .route('/auth', auth)
   .route('/agent', shoppingAgent)
+  .route('/mcp', catalogMcp)
   .route('/admin/product-drafts', productDrafts)
   .route('/', product)
   .route('/', productV2)

@@ -56,8 +56,8 @@ preview_id = "c7d43c86ba9c4f5c9419970c12bb2fca"
 
 [vars]
 ORDER_NOTIFICATIONS_ENABLED = "false"
-AGENT_ENABLED = "false"
-AGENT_PRICE_VERSION = "glm-5.3-flash-2026-09-21"
+AGENT_ENABLED = "true"
+AGENT_PRICE_VERSION = "gemma-4-26b-a4b-it-2026-12-11"
 DOMAIN = "https://rc-store.benhalverson.dev"
 # Lulu password sessions use a same-site API host; provision routing separately.
 # Keep the RC storefront and passkey relying party below unchanged.

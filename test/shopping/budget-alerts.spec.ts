@@ -46,7 +46,7 @@ describe('durable logical threshold alerts with mocked persistence', () => {
     );
     ledger.settle(id, { prompt_tokens: 1, completion_tokens: 1 });
     expect([...storage.alerts.values()]).toEqual(first);
-    expect(storage.getReservation(id)?.charged).toBe(650);
+    expect(storage.getReservation(id)?.charged).toBe(400);
   });
 
   it('reports exhausted admission capacity honestly even when residual budget is below the next reservation', async () => {
@@ -107,6 +107,28 @@ describe('durable logical threshold alerts with mocked persistence', () => {
   });
 
   it('rejects invalid usage without releasing capacity', () => {
+    const { ledger, id } = seed(RESERVATION);
+    expect(() => ledger.settle(id, {
+      prompt_tokens: PRICE.context + 1,
+      completion_tokens: 0,
+    })).toThrow();
+  });
+
+  it('settles a GLM reservation using its original context window and rates', () => {
+    const { storage, ledger, id } = seed(197_632_000);
+    storage.updateReservation(id, {
+      maximum: 197_632_000,
+      priceVersion: 'glm-5.3-flash-2026-09-21',
+      inputRate: 150,
+      outputRate: 500,
+    });
+    expect(ledger.settle(id, {
+      prompt_tokens: 1_310_720,
+      completion_tokens: 2048,
+    })).toBe(197_632_000);
+  });
+
+  it('rejects invalid token counts and charges without releasing capacity', () => {
     const { storage, ledger, id } = seed(RESERVATION);
     storage.updateReservation(id, { inputRate: Number.MAX_SAFE_INTEGER });
     expect(() =>
