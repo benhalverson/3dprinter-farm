@@ -125,7 +125,7 @@ it.each([
   { width: 390, height: 844 },
   { width: 1440, height: 1000, populated: true },
   { width: 390, height: 844, populated: true },
-])('selects blue in the guest MCP App at $width px without inference or a bag write', async viewport => {
+])('selects blue in the storefront A2UI picker at $width px without inference or a bag write', async viewport => {
   const env = mockEnv();
   const database = scriptedDatabase(
     ...(viewport.populated ? [[{ revision: 4, userId: null }]] : []),
@@ -352,10 +352,7 @@ it.each([
           { cause: e },
         );
       });
-    const picker = page
-      .frameLocator('iframe[title="Available colors for Pit tray"]')
-      .frameLocator('iframe[title="Color picker"]')
-      .getByLabel('Available colors');
+    const picker = page.getByRole('combobox', { name: 'Available colors', exact: true });
     await picker
       .locator('option', { hasText: 'Ocean' })
       .waitFor({ state: 'attached' })
@@ -365,6 +362,7 @@ it.each([
           { cause: error },
         );
       });
+    expect(await page.locator('iframe').count()).toBe(0);
     expect(await picker.locator('option').allTextContents()).toEqual([
       'Choose a color',
       'Blue — Ocean',
@@ -374,8 +372,8 @@ it.each([
       await document.fonts.ready;
       const rect = control.getBoundingClientRect();
       return {
-        fits: rect.right <= innerWidth && rect.bottom <= innerHeight,
-        widthFraction: rect.width / innerWidth,
+        fits: rect.left >= 0 && rect.right <= innerWidth,
+        widthFraction: rect.width / control.parentElement!.getBoundingClientRect().width,
         hasStorefrontFont: Array.from(document.fonts).some(
           font => font.family === 'Barlow' && font.status === 'loaded',
         ),
@@ -408,9 +406,9 @@ it.each([
         'initialize',
         'tools/list',
         'tools/call',
-        'resources/read',
       ]),
     );
+    expect(methods).not.toContain('resources/read');
     expect(cartWrites).toEqual([]);
     if (viewport.populated) {
       expect(calls).toContain(bagPath + '/agent-state');
