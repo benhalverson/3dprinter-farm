@@ -74,6 +74,12 @@ it('clears a failed resource result on first load and after success, then restor
     const resource = page.frameLocator('iframe');
     const select = resource.getByRole('combobox');
     await select.waitFor();
+    expect(
+      await resource.locator('body').evaluate(body => getComputedStyle(body).backgroundColor),
+    ).toBe('rgb(23, 30, 23)');
+    expect(
+      await select.evaluate(control => control.getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(44);
     async function deliver(params: object) {
       await page
         .locator('iframe')
@@ -364,12 +370,29 @@ it.each([
       'Blue — Ocean',
       'Blue — Navy',
     ]);
+    const dimensions = await picker.evaluate(async control => {
+      await document.fonts.ready;
+      const rect = control.getBoundingClientRect();
+      return {
+        fits: rect.right <= innerWidth && rect.bottom <= innerHeight,
+        widthFraction: rect.width / innerWidth,
+        hasStorefrontFont: Array.from(document.fonts).some(
+          font => font.family === 'Barlow' && font.status === 'loaded',
+        ),
+        background: getComputedStyle(control).backgroundColor,
+      };
+    });
+    expect(dimensions.fits).toBe(true);
+    expect(dimensions.widthFraction).toBeGreaterThan(0.9);
+    expect(dimensions.hasStorefrontFont).toBe(true);
+    expect(dimensions.background).toBe('rgb(30, 39, 28)');
     expect(await page.getByRole('button', { name: bagLabel }).isVisible()).toBe(
       true,
     );
     expect(infer).toHaveBeenCalledTimes(2);
     await picker.focus();
     await picker.press('End');
+    expect(await picker.evaluate(control => getComputedStyle(control).outlineWidth)).toBe('2px');
     await expect.poll(() => picker.inputValue()).toBe(colors[1].publicId);
     await picker.press('ArrowUp');
     expect(await picker.inputValue()).toBe(blue.publicId);
